@@ -1,0 +1,53 @@
+name: Update profile
+
+on:
+  schedule:
+    # GitHub often delays or skips scheduled runs, so ask hourly.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: profile
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Draw graphics
+        env:
+          GH_USER: ${{ github.repository_owner }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/build.py
+      - name: Commit if changed
+        id: commit
+        run: |
+          git add assets site/data.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: update profile graphics"
+          git pull --rebase -X theirs
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      # Pushes made with GITHUB_TOKEN do not start another run, so the game is deployed here.
+      - uses: actions/configure-pages@v6
+        if: steps.commit.outputs.changed || github.event_name != 'schedule'
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.commit.outputs.changed || github.event_name != 'schedule'
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        id: deploy
+        if: steps.commit.outputs.changed || github.event_name != 'schedule'

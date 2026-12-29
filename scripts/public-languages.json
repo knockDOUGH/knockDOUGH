@@ -1,0 +1,8 @@
+{
+  "about": "Lines @knockDOUGH added in public repos, by year. Counted 2026-12-28 from 155 non-merge commits (GitHub search author:knockDOUGH is:public), leaving out third-party libraries. Update by hand after new public work.",
+  "years": {
+    "2013": {"HTML": 369, "CSS": 230, "JavaScript": 25, "PHP": 5},
+    "2014": {"JavaScript": 1783, "HTML": 149, "CSS": 110},
+    "2015": {"C#": 898, "CSS": 726, "PHP": 316, "JavaScript": 33, "Ruby": 10}
+  }
+}

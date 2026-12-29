@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Knock the dough</title>
+<meta name="description" content="Throw dough at a year of GitHub contributions and flatten as many as you can.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23050a06' stroke='%2339ff14' stroke-width='3'/><path d='M11 11v4M21 11v4M10 20q6 5 12 0' fill='none' stroke='%2339ff14' stroke-width='2.5'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;800&family=Titan+One&display=swap">
+<style>
+:root{color-scheme:dark;--ground:#050a06;--ink:#d9ffd6;--soft:#7fb586;--neon:#39ff14;--line:#1c7a34}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:500 16px/1.4 Nunito,system-ui,sans-serif;
+  display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
+header,footer{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;padding:14px max(20px,4vw)}
+h1{font:400 clamp(26px,4vw,44px)/1.05 "Titan One",system-ui,sans-serif;margin:0 auto 0 0;
+  color:var(--ground);-webkit-text-stroke:1.5px var(--neon);letter-spacing:.04em;filter:drop-shadow(0 0 7px #39ff1488)}
+.score{display:flex;gap:24px}
+.score div{display:grid;font-size:14px;color:var(--soft)}
+.score b{font:400 24px/1.1 "Titan One",system-ui,sans-serif;color:var(--neon);font-variant-numeric:tabular-nums}
+main{position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas:active{cursor:grabbing}
+#tip{position:absolute;pointer-events:none;background:var(--ground);color:var(--neon);border:1.5px solid var(--neon);border-radius:8px;padding:5px 10px;
+  font-size:14px;font-weight:800;white-space:nowrap;transform:translate(-50%,-140%)}
+#end{position:absolute;inset:0;margin:auto;width:min(360px,calc(100% - 32px));height:max-content;background:var(--ground);
+  border:2px solid var(--neon);box-shadow:0 0 32px #39ff1440;border-radius:20px;padding:24px;text-align:center}
+#end h2{font:400 32px/1.1 "Titan One",system-ui,sans-serif;margin:0 0 8px;color:var(--neon)}
+#end p{margin:0 0 18px}
+[hidden]{display:none!important}
+footer{border-top:1.5px solid var(--line);padding-bottom:max(14px,env(safe-area-inset-bottom))}
+#hint{margin:0 auto 0 0;color:var(--soft)}
+button,footer a{font:800 16px Nunito,system-ui,sans-serif;min-height:44px;border-radius:22px;padding:0 20px;border:0;cursor:pointer}
+button{background:none;color:var(--neon);box-shadow:inset 0 0 0 2px var(--neon)}
+button.quiet{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+button:hover{background:#39ff141f}
+footer a{color:var(--ink);display:inline-flex;align-items:center;padding:0 4px}
+:focus-visible{outline:3px solid var(--neon);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Knock the dough</h1>
+  <div class="score" aria-live="polite">
+    <div><b id="score">0</b><span id="total">flattened</span></div>
+    <div><b id="left">5</b>throws left</div>
+    <div><b id="best">0</b>best</div>
+  </div>
+</header>
+<main>
+  <canvas id="board" tabindex="0" aria-label="A year of contributions as neon blocks. Arrow keys aim, space throws, R starts again."></canvas>
+  <div id="tip" hidden></div>
+  <div id="end" role="status" hidden><h2 id="verdict"></h2><p id="summary"></p><button id="again">Bake again</button></div>
+</main>
+<footer>
+  <p id="hint">Pull the ball back and let go to throw. Arrow keys and space work too.</p>
+  <button class="quiet" id="sound" aria-pressed="false">Sound off</button>
+  <button class="quiet" id="reset">Bake again</button>
+  <a id="profile" href="https://github.com/">GitHub profile</a>
+</footer>
+<script>
+{
+// World units are calendar cells: u = weeks, v = days, z = up.
+const GLOW = ['#2aa8ff', '#39ff14', '#f4ff1f', '#ff9a1f', '#ff3322'];   // few contributions to many
+const NEON = '#39ff14', LINE = '#1c7a34', GROUND = '#050a06', GRID = '#123a1d', FLAT = '#1a5a2a';
+const THROWS = 5, GRAVITY = 30, RADIUS = 0.8, MAX_HEIGHT = 7, MAX_SPEED = 42;
+const START = { u: -2.5, v: 3.5, z: RADIUS };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const $ = id => document.getElementById(id);
+const canvas = $('board'), ctx = canvas.getContext('2d');
+
+let cells = [], weeks = 0, allDays = null, total = 0, view = {};
+let ball = null, aim = null, drag = null, hover = null, flour = [];
+let score = 0, left = THROWS, best = 0, shake = 0, over = false;
+const keyAim = { du: 20, dv: 0 };
+
+// ---------- setup ----------
+
+function bake() {
+  // Phones show the last half year, so the blocks stay big enough to aim at.
+  const { start, counts } = allDays;
+  const first = new Date(start + 'T12:00:00');
+  let days = counts.map((count, i) => {
+    const day = new Date(first);
+    day.setDate(day.getDate() + i);
+    return { count, day };
+  });
+  if (canvas.clientWidth < 640) days = days.slice(-(25 * 7 + days.at(-1).day.getDay() + 1));
+  const offset = days[0].day.getDay();
+  const top = Math.log1p(Math.max(1, ...days.map(d => d.count)));
+  cells = days.map(({ count, day }, i) => {
+    const level = Math.log1p(count) / top;
+    const height = count ? .4 + level * (MAX_HEIGHT - .4) : 0;
+    return { u: Math.floor((i + offset) / 7), v: (i + offset) % 7, count, day, height,
+      shown: 0, flat: false, tone: Math.min(GLOW.length - 1, Math.floor(level * GLOW.length)) };
+  });
+  weeks = cells.at(-1).u + 1;
+  total = cells.reduce((sum, c) => sum + c.count, 0);
+  score = 0; left = THROWS; over = false; ball = null; aim = null; flour = [];
+  best = Number(localStorage.getItem(bestKey())) || 0;
+  $('end').hidden = true;
+  resize();
+  report();
+}
+
+const bestKey = () => `knock-the-dough-best-${weeks < 40 ? 'half' : 'year'}`;
+
+function report() {
+  $('score').textContent = score.toLocaleString();
+  $('total').textContent = `of ${total.toLocaleString()} flattened`;
+  $('left').textContent = left;
+  $('best').textContent = best.toLocaleString();
+}
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  // One week moves right and slightly down; one day moves left and down. Small boards get a steeper slope.
+  const slope = weeks < 40 ? .62 : .34;
+  const wide = weeks + 6.2 + 8.2 * .68, tall = (weeks + 5) * slope + 7 * .52 + MAX_HEIGHT + 2;
+  // A full-power pull is this many pixels; the ball always sits further than that from the left edge.
+  const reach = Math.max(84, Math.min(220, w * .18)), room = reach + 28;
+  const ballIn = 2.5 + 4.1 * .68;                // cells from the board's left tip to the ball
+  const s = Math.min((w - 32) / wide, (w - 16 - room) / (wide - ballIn), (h - 24) / tall);
+  const boardLeft = Math.max((w - s * wide) / 2, room - s * ballIn);
+  view = { w, h, dpr, s, reach, ux: s, uy: s * slope, vx: -s * .68, vy: s * .52,
+    x: boardLeft + s * (5 + 7.6 * .68), y: (h - s * tall) / 2 + s * (MAX_HEIGHT + 1 + 5 * slope) };
+}
+
+const project = (u, v, z = 0) =>
+  [view.x + u * view.ux + v * view.vx, view.y + u * view.uy + v * view.vy - z * view.s];
+
+function toWorld(dx, dy) {
+  const det = view.ux * view.vy - view.vx * view.uy;
+  return { du: (dx * view.vy - dy * view.vx) / det, dv: (dy * view.ux - dx * view.uy) / det };
+}
+
+// ---------- throwing ----------
+
+function launch({ du, dv }) {
+  const size = Math.hypot(du, dv) || 1, speed = Math.min(size, MAX_SPEED);
+  return { ...START, vu: du / size * speed, vv: dv / size * speed, vz: 6 + speed * .3, spin: 0, squash: 0, age: 0 };
+}
+
+function throwDough(pull) {
+  if (ball || over || Math.hypot(pull.du, pull.dv) < 4) return;
+  ball = launch(pull);
+  left--;
+  report();
+  thud(320, .08);
+}
+
+function step(dt) {
+  const b = ball;
+  b.age += dt;
+  b.vz -= GRAVITY * dt;
+  b.u += b.vu * dt; b.v += b.vv * dt; b.z += b.vz * dt;
+  b.spin += Math.hypot(b.vu, b.vv) * dt;
+  b.squash *= Math.exp(-9 * dt);
+  for (const c of cells) {
+    if (c.flat || !c.count) continue;
+    const gapU = Math.max(c.u - b.u, 0, b.u - c.u - 1), gapV = Math.max(c.v - b.v, 0, b.v - c.v - 1);
+    if (Math.hypot(gapU, gapV) > RADIUS * .9 || b.z - RADIUS > c.height) continue;
+    flatten(c);
+    const drag = 1 - .035 * c.height;       // taller blocks slow the dough more
+    b.vu *= drag; b.vv *= drag;
+    if (b.vz < 0) { b.vz = Math.min(11, -b.vz * .55 + 1.5); b.squash = 1; }
+  }
+  const onCounter = b.u > -6 && b.u < weeks + 1 && b.v > -.6 && b.v < 7.6;
+  if (onCounter && b.z < RADIUS && b.z > -1) {
+    b.z = RADIUS;
+    if (b.vz < -3) { b.vz *= -.55; b.squash = 1; puff(b.u, b.v, 5); thud(150, .1); } else b.vz = 0;
+    const slow = Math.exp(-.9 * dt);
+    b.vu *= slow; b.vv *= slow;
+  }
+  const stopped = b.vz === 0 && Math.hypot(b.vu, b.vv) < 1.2;
+  if (stopped || b.z < -14 || b.age > 12) {
+    ball = null;
+    if (!left || score === total) finish();
+  }
+}
+
+function flatten(c) {
+  c.flat = true;
+  score += c.count;
+  puff(c.u + .5, c.v + .5, 3 + c.tone * 2, c.height / 2, GLOW[c.tone]);
+  if (!calm.matches) shake = Math.min(6, shake + c.height * .35);
+  thud(240 - c.height * 22, .12);
+  report();
+}
+
+function finish() {
+  over = true;
+  const isBest = score > best;
+  if (isBest) { best = score; localStorage.setItem(bestKey(), best); }
+  const share = total ? score / total : 0;
+  $('verdict').textContent = share === 1 ? 'Clean counter!' : share > .8 ? 'Master baker' : share > .5 ? 'Well kneaded' : share > .2 ? 'Half baked' : 'Still raw';
+  $('summary').textContent = `You flattened ${score.toLocaleString()} of ${total.toLocaleString()} contributions (${Math.round(share * 100)}%).${isBest ? ' New best!' : ''}`;
+  $('end').hidden = false;
+  report();
+}
+
+function puff(u, v, n, z = 0, color = NEON) {
+  if (calm.matches) return;
+  for (let i = 0; i < n; i++) flour.push({ u, v, z, color, life: 1, size: .15 + Math.random() * .3,
+    vu: (Math.random() - .5) * 7, vv: (Math.random() - .5) * 7, vz: 2 + Math.random() * 6 });
+  if (flour.length > 250) flour.splice(0, flour.length - 250);
+}
+
+// ---------- drawing ----------
+
+// '#rrggbb' laid over the ground colour at the given strength.
+const tint = (color, amount, alpha = 1) => `rgba(${[1, 3, 5].map(i => Math.round(
+  parseInt(color.slice(i, i + 2), 16) * amount + parseInt(GROUND.slice(i, i + 2), 16) * (1 - amount)))},${alpha})`;
+// Block faces are tinted and slightly see-through: the lines behind stay faint.
+const FILL = GLOW.map(c => tint(c, .2, .85)), FADED = GLOW.map(c => tint(c, .4));
+let fill = GROUND;
+
+function face(line, ...corners) {
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = line;
+  ctx.beginPath();
+  corners.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawCell(c) {
+  const target = c.flat ? .12 : c.height;
+  c.shown += (target - c.shown) * (calm.matches ? 1 : c.flat ? .35 : .12);
+  const spread = c.flat ? -.04 : .08;
+  const u0 = c.u + spread, u1 = c.u + 1 - spread, v0 = c.v + spread, v1 = c.v + 1 - spread, z = c.shown;
+  ctx.lineWidth = c === hover ? 2.5 : c.flat || !c.count ? .8 : 1.3;
+  fill = c.count && !c.flat ? FILL[c.tone] : GROUND;
+  if (!c.count) return face(GRID, project(u0, v0), project(u1, v0), project(u1, v1), project(u0, v1));
+  const line = c === hover ? '#fff' : c.flat ? FADED[c.tone] : GLOW[c.tone];
+  face(line, project(u0, v1, z), project(u1, v1, z), project(u1, v1), project(u0, v1));
+  face(line, project(u1, v0, z), project(u1, v1, z), project(u1, v1), project(u1, v0));
+  face(line, project(u0, v0, z), project(u1, v0, z), project(u1, v1, z), project(u0, v1, z));
+}
+
+function drawBall(b) {
+  const r = RADIUS * view.s, [x, y] = project(b.u, b.v, b.z);
+  if (b.z > 0 && !b.still) {
+    const [sx, sy] = project(b.u, b.v);
+    ctx.strokeStyle = FLAT; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(sx, sy, r, r * .45, 0, 0, 7); ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1 + b.squash * .3, 1 - b.squash * .3);
+  ctx.rotate(b.spin * .5);
+  ctx.fillStyle = GROUND; ctx.strokeStyle = NEON; ctx.lineWidth = Math.max(1.5, r * .13);
+  ctx.lineCap = 'round'; ctx.shadowColor = NEON; ctx.shadowBlur = 14 * view.dpr;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
+  for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(side * r * .34, -r * .3); ctx.lineTo(side * r * .34, -r * .08); ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(0, r * .12, r * .32, .3, Math.PI - .3); ctx.stroke();
+  ctx.restore();
+}
+
+function drawAim(pull) {
+  const b = launch(pull);
+  ctx.strokeStyle = NEON; ctx.lineWidth = 1.5;
+  for (let i = 1; i <= 16; i++) {           // only the first part of the arc, so there is some skill left
+    const t = i * .05, [x, y] = project(b.u + b.vu * t, b.v + b.vv * t, b.z + b.vz * t - GRAVITY * t * t / 2);
+    ctx.globalAlpha = 1 - i / 18;
+    ctx.beginPath(); ctx.arc(x, y, Math.max(2, view.s * .2), 0, 7); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw() {
+  const { w, h, dpr } = view;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (shake > .1) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  shake *= .85;
+  fill = GROUND;
+  const a = -5, z = weeks + .6, lo = -.6, hi = 7.6;
+  ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+  face(LINE, project(a, hi), project(z, hi), project(z, hi, -1), project(a, hi, -1));
+  face(LINE, project(z, lo), project(z, hi), project(z, hi, -1), project(z, lo, -1));
+  face(LINE, project(a, lo), project(z, lo), project(z, hi), project(a, hi));
+
+  // Back to front: both weeks and days move down the screen.
+  const b = ball || (over || !left ? null : { ...START, spin: 0, squash: 0 });
+  const depth = b && b.u * view.uy + b.v * view.vy;
+  let drawn = !b;
+  if (!ball && b && aim?.x !== undefined) {      // stretched back like a slingshot, behind the blocks
+    const [x, y] = project(b.u, b.v, b.z);
+    ctx.strokeStyle = NEON; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.moveTo(x, y); ctx.lineTo(x + aim.x, y + aim.y); ctx.stroke();
+    ctx.save(); ctx.translate(aim.x, aim.y); drawBall({ ...b, still: true }); ctx.restore();
+    drawn = true;
+  }
+  for (const c of cells) {
+    if (!drawn && c.depth > depth) { drawBall(b); drawn = true; }
+    drawCell(c);
+  }
+  if (!drawn) drawBall(b);
+  ctx.lineWidth = 1.2;
+  for (const f of flour) {
+    const [x, y] = project(f.u, f.v, f.z);
+    ctx.globalAlpha = f.life * .8;
+    ctx.strokeStyle = f.color;
+    ctx.beginPath(); ctx.arc(x, y, f.size * view.s, 0, 7); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  if (aim && !ball && !over) drawAim(aim);
+}
+
+let last = 0;
+function frame(now) {
+  const dt = Math.min(.04, (now - last) / 1000);
+  last = now;
+  for (let i = 0; i < 6 && ball; i++) step(dt / 6);
+  for (const f of flour) { f.u += f.vu * dt; f.v += f.vv * dt; f.z = Math.max(0, f.z + f.vz * dt); f.vz -= 14 * dt; f.life -= dt * 1.6; }
+  flour = flour.filter(f => f.life > 0);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function sortCells() {
+  for (const c of cells) c.depth = (c.u + .5) * view.uy + (c.v + .5) * view.vy;
+  cells.sort((p, q) => p.depth - q.depth);
+}
+
+// ---------- input ----------
+
+function findCell(x, y) {
+  for (let i = cells.length - 1; i >= 0; i--) {   // nearest to the viewer first
+    const c = cells[i], { du, dv } = toWorld(x - view.x, y - view.y);
+    // Walk up the block: the pointer hits it if some height puts the point inside its square.
+    for (let z = 0; z <= c.shown + .01; z += .25) {
+      const lift = toWorld(0, z * view.s);
+      const u = du + lift.du, v = dv + lift.dv;
+      if (u >= c.u && u < c.u + 1 && v >= c.v && v < c.v + 1) return c;
+    }
+  }
+  return null;
+}
+
+function showTip(x, y) {
+  hover = findCell(x, y);
+  $('tip').hidden = !hover;
+  if (!hover) return;
+  const day = hover.day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  $('tip').textContent = `${day}: ${hover.count.toLocaleString()}`;
+  const [tx, ty] = project(hover.u + .5, hover.v + .5, hover.shown);
+  $('tip').style.left = Math.max(70, Math.min(view.w - 70, tx)) + 'px';
+  $('tip').style.top = Math.max(44, ty) + 'px';
+}
+
+// How far the ball is pulled back, as a throw. Sideways counts for less, so aiming is not twitchy.
+function pullFrom(e) {
+  let x = e.offsetX - drag.x, y = e.offsetY - drag.y;
+  const size = Math.hypot(x, y), scale = Math.min(1, view.reach / (size || 1));
+  x *= scale; y *= scale;
+  const { du, dv } = toWorld(-x, -y), gain = MAX_SPEED * Math.hypot(view.ux, view.uy) / view.reach;
+  return { du: du * gain, dv: dv * gain * .45, x, y };
+}
+canvas.addEventListener('pointerdown', e => {
+  drag = { x: e.offsetX, y: e.offsetY };
+  canvas.setPointerCapture(e.pointerId);
+  showTip(e.offsetX, e.offsetY);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return showTip(e.offsetX, e.offsetY);
+  aim = pullFrom(e);
+  if (Math.hypot(e.offsetX - drag.x, e.offsetY - drag.y) > 8) { hover = null; $('tip').hidden = true; }
+});
+canvas.addEventListener('pointerup', e => {
+  if (drag) throwDough(pullFrom(e));
+  drag = aim = null;
+});
+canvas.addEventListener('pointercancel', () => { drag = aim = null; });
+canvas.addEventListener('pointerleave', () => { hover = null; $('tip').hidden = true; });
+canvas.addEventListener('keydown', e => {
+  const move = { ArrowRight: [2, 0], ArrowLeft: [-2, 0], ArrowUp: [0, -.5], ArrowDown: [0, .5] }[e.key];
+  if (move) {
+    keyAim.du = Math.max(6, Math.min(MAX_SPEED, keyAim.du + move[0]));
+    keyAim.dv = Math.max(-8, Math.min(8, keyAim.dv + move[1]));
+    aim = { ...keyAim };
+  } else if (e.key === ' ') throwDough(keyAim);
+  else if (e.key === 'r' || e.key === 'R') restart();
+  else return;
+  e.preventDefault();
+});
+
+function restart() { bake(); sortCells(); canvas.focus({ preventScroll: true }); }
+$('again').onclick = $('reset').onclick = restart;
+
+let audio = null;
+$('sound').onclick = () => {
+  audio = audio ? null : new AudioContext();
+  $('sound').textContent = audio ? 'Sound on' : 'Sound off';
+  $('sound').setAttribute('aria-pressed', !!audio);
+};
+function thud(pitch, volume) {
+  if (!audio) return;
+  const tone = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
+  tone.frequency.setValueAtTime(pitch, t);
+  tone.frequency.exponentialRampToValueAtTime(45, t + .16);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(.001, t + .18);
+  tone.connect(gain).connect(audio.destination);
+  tone.start(t); tone.stop(t + .2);
+}
+
+// ---------- start ----------
+
+fetch('data.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
+  allDays = data;
+  $('profile').href = 'https://github.com/' + encodeURIComponent(data.login);
+  bake(); sortCells();
+  let narrow = canvas.clientWidth < 640;
+  new ResizeObserver(() => {
+    const now = canvas.clientWidth < 640;
+    if (now !== narrow) { narrow = now; bake(); } else resize();
+    sortCells();
+  }).observe(canvas);
+  requestAnimationFrame(t => { last = t; frame(t); });
+}).catch(() => { $('hint').textContent = 'The contribution data did not load. Reload to try again.'; });
+}
+</script>
+</body>
+</html>
