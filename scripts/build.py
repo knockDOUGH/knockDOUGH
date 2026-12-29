@@ -21,7 +21,6 @@ FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
 # Play card use the scale from few contributions (blue) to many (red).
 NEON = ["#2aa8ff", "#39ff14", "#f4ff1f", "#ff9a1f", "#ff3322"]
 WEEKDAY, YEARS = "#4dffdb", "#ff6ec7"
-LANGUAGES = {"JavaScript": "#c9a6ff", "CSS": "#c8f4ff", "C#": "#ffa8bd", "HTML": "#ffd9b8", "PHP": "#a8ffcf"}
 BRIGHT, LINE, INK, DIM, GRID, PANEL = "#39ff14", "#1c7a34", "#d9ffd6", "#7fb586", "#123a1d", "#050a06"
 
 CARD_CSS = f"""
@@ -276,32 +275,6 @@ def streak_card(days):
     return card(f"Current streak {current} days, longest {longest} days", body)
 
 
-def languages_card(history):
-    """One bar per year of public work, split by language."""
-    totals = {}
-    for year in history.values():
-        for name, lines in year.items():
-            totals[name] = totals.get(name, 0) + lines
-    top = max(sum(year.values()) for year in history.values())
-    body = text(20, 30, "Public code I wrote, in lines", "title")
-    for i, (year, languages) in enumerate(history.items()):
-        x, y = 62.0, 46 + i * 25
-        body += text(20, y + 13, year, "dim")
-        for name, lines in sorted(languages.items(), key=lambda item: -item[1]):
-            width = 268 * lines / top
-            if name in LANGUAGES and width >= 3:
-                color = LANGUAGES[name]
-                body += (f'<rect class="line" style="fill:{tint(color)}" stroke="{color}" x="{x:.1f}" y="{y}" '
-                         f'width="{width - 3:.1f}" height="16" rx="2"/>')
-            x += width
-        body += text(f"{x + 4:.0f}", y + 13, f"{sum(languages.values()):,}", "dim")
-    for i, (name, color) in enumerate(LANGUAGES.items()):
-        x, y = 20 + i % 3 * 124, 137 + i // 3 * 18
-        body += (f'<circle class="line" style="fill:{tint(color)}" stroke="{color}" cx="{x + 5}" cy="{y - 4}" r="4.5"/>'
-                 + text(x + 16, y, f"{name} {totals.get(name, 0):,}", "dim"))
-    return card("Lines I added to public repos: " + ", ".join(f"{n} {totals.get(n, 0):,}" for n in LANGUAGES), body)
-
-
 def play_card():
     """Links to the game. The ball drops and flattens the tower on a loop."""
     css = """
@@ -327,14 +300,12 @@ def play_card():
 def main():
     login = os.environ["GH_USER"]
     days, years = fetch_days(login), fetch_years(login)
-    history = json.loads((ROOT / "scripts/public-languages.json").read_text())["years"]
     files = {
         "assets/calendar.svg": calendar_svg(days, 804, (12.8, 3.6), (-8.6, 6.0), 100),
         "assets/calendar-compact.svg": calendar_svg(days[-(25 * 7 + sunday_first(days[-1][0]) + 1):],
                                                     400, (12.2, 4.2), (-8.6, 6.6), 90),
         "assets/stats.svg": stats_card(days),
         "assets/streak.svg": streak_card(days),
-        "assets/languages.svg": languages_card(history),
         "assets/years.svg": years_card(years),
         "assets/facts.svg": facts_card(days, years),
         "assets/play.svg": play_card(),

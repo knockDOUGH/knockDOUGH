@@ -13,7 +13,7 @@
 
 <img src="assets/years.svg" alt="All-time contributions by year" width="400" /> <img src="assets/facts.svg" alt="Odd facts about my contributions" width="400" />
 
-<img src="assets/streak.svg" alt="Contribution streak and weekday totals" width="400" /> <img src="assets/languages.svg" alt="Lines I added to public repositories, by year and language" width="400" />
+<img src="assets/streak.svg" alt="Contribution streak and weekday totals" width="400" />
 
 </div>
 
@@ -28,4 +28,5 @@ Changelog
 - 2026-12-28: Bars now run through a neon colour scale; the game has room to pull the ball back.
 - 2026-12-28: Scale now ends in orange and red; other charts have their own colours; added all-time and odd-facts cards; languages show public code by year (scripts/public-languages.json).
 - 2026-12-28: Published; days are counted in Seattle time.
+- 2026-12-28: Removed the public code card and its data file.
 -->
