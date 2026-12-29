@@ -27,4 +27,5 @@ Changelog
 - 2026-12-28: Restyled everything as neon-green line art on black.
 - 2026-12-28: Bars now run through a neon colour scale; the game has room to pull the ball back.
 - 2026-12-28: Scale now ends in orange and red; other charts have their own colours; added all-time and odd-facts cards; languages show public code by year (scripts/public-languages.json).
+- 2026-12-28: Published; days are counted in Seattle time.
 -->

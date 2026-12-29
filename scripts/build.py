@@ -41,7 +41,9 @@ def graphql(query, **variables):
         "https://api.github.com/graphql",
         data=json.dumps({"query": query, "variables": variables}).encode(),
         headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-                 "User-Agent": "profile-graphics"},
+                 "User-Agent": "profile-graphics",
+                 # Which day a contribution falls on; the Action would otherwise use UTC.
+                 "Time-Zone": "America/Los_Angeles"},
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         body = json.load(response)
