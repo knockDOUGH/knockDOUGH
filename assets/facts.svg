@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="400" height="168" viewBox="0 0 400 168" role="img" aria-label="Odd facts: 13 days made half my year; 7% happens on weekends; 62% of all time was in 2026; 3.8× 2026 vs 2025"><style>
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="168" viewBox="0 0 400 168" role="img" aria-label="Odd facts: 13 days made half my year; 7% happens on weekends; 0% of all time was in 2027; 0.0× 2027 vs 2026"><style>
 svg{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums}
 .box{fill:#050a06;stroke:#1c7a34}
 .big{fill:#050a06;stroke:#39ff14;stroke-width:3;paint-order:stroke;font-weight:700;letter-spacing:1px}
 .text{fill:#d9ffd6;font-size:13px} .dim{fill:#7fb586;font-size:12px}
 .title{fill:#39ff14;font-size:13px;font-weight:600}
 .line{fill:#050a06;stroke-width:1.5;stroke-linejoin:round}
-</style><rect class="box" x=".5" y=".5" width="399" height="167" rx="10"/><text class="title" x="20" y="30">Odd facts</text><text class="big" x="20" y="70" font-size="30">13</text><text class="dim" x="20" y="90">days made half my year</text><text class="big" x="200" y="70" font-size="30">7%</text><text class="dim" x="200" y="90">happens on weekends</text><text class="big" x="20" y="130" font-size="30">62%</text><text class="dim" x="20" y="150">of all time was in 2026</text><text class="big" x="200" y="130" font-size="30">3.8×</text><text class="dim" x="200" y="150">2026 vs 2025</text></svg>
+</style><rect class="box" x=".5" y=".5" width="399" height="167" rx="10"/><text class="title" x="20" y="30">Odd facts</text><text class="big" x="20" y="70" font-size="30">13</text><text class="dim" x="20" y="90">days made half my year</text><text class="big" x="200" y="70" font-size="30">7%</text><text class="dim" x="200" y="90">happens on weekends</text><text class="big" x="20" y="130" font-size="30">0%</text><text class="dim" x="20" y="150">of all time was in 2027</text><text class="big" x="200" y="130" font-size="30">0.0×</text><text class="dim" x="200" y="150">2027 vs 2026</text></svg>
